@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>go-log-toolkit: JSON logs with fields carried by context</title>
+  <meta name="description" content="A small Go library on logrus: a JSON logger that adds fields stored in a context.Context, and a logr adapter for controller-runtime style code.">
+  <meta name="theme-color" content="#1f9f74">
+  <link rel="canonical" href="https://go-log-toolkit.runetes.dev/">
+  <link rel="icon" href="https://runetes.dev/assets/rune.svg" type="image/svg+xml">
+  <link rel="preload" href="https://runetes.dev/assets/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="https://runetes.dev/assets/fonts.css">
+  <link rel="stylesheet" href="https://runetes.dev/assets/style.css">
+  <link rel="stylesheet" href="https://runetes.dev/assets/docs.css">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="go-log-toolkit: JSON logs with fields carried by context">
+  <meta property="og:description" content="Add a request or object field once, and every log line downstream has it.">
+  <meta property="og:url" content="https://go-log-toolkit.runetes.dev/">
+  <meta property="og:image" content="https://runetes.dev/assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="https://runetes.dev/" aria-label="Runetes home">
+        <img src="https://runetes.dev/assets/rune.svg" alt="" width="24" height="24">
+        Runetes
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="https://runetes.dev/#writing">Writing</a>
+        <a href="https://runetes.dev/#open-source">Open source</a>
+      </nav>
+      <a class="button small" href="https://github.com/runetes/go-log-toolkit">GitHub</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="docs-hero">
+      <div class="wrap">
+        <div>
+          <h1>go-log-toolkit</h1>
+          <p class="lede">JSON logging on logrus where fields travel with the <code>context.Context</code>. It includes a <code>logr</code> adapter, so operator code and application code write to the same logger.</p>
+          <div class="actions">
+            <a class="button primary" href="#start">Get started</a>
+            <a class="button" href="https://pkg.go.dev/github.com/runetes/go-log-toolkit">Go reference</a>
+            <a class="button" href="https://github.com/runetes/go-log-toolkit">View the source</a>
+          </div>
+          <p class="origin">A community fork of <a href="https://github.com/adevinta/go-log-toolkit">adevinta/go-log-toolkit</a>, maintained by Runetes. MIT license.</p>
+        </div>
+        <figure class="terminal">
+          <figcaption>A field added upstream shows up downstream</figcaption>
+<pre>ctx = log.AddLogFieldsToContext(ctx,
+    logrus.Fields{"request": "42"})
+
+log.DefaultLogger.WithContext(ctx).
+    Info("loading")
+
+<span class="note">// {"level":"info","msg":"loading",</span>
+<span class="note">//  "request":"42","time":"..."}</span></pre>
+        </figure>
+      </div>
+    </section>
+
+    <div class="wrap docs">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#why">Why it exists</a></li>
+          <li><a href="#start">Get started</a></li>
+          <li><a href="#logr">Use it as logr</a></li>
+          <li><a href="#api">API overview</a></li>
+          <li><a href="#limits">Limits</a></li>
+          <li><a href="#contribute">Contribute</a></li>
+        </ol>
+      </nav>
+
+      <article class="doc">
+        <section id="why">
+          <h2>Why it exists</h2>
+          <p>You want the request ID or the name of the object being reconciled on every log line, including lines written five calls deeper. Without help, you pass a logger through every signature or repeat the fields at each call. This library stores the fields in the context you already pass, and a logrus hook adds them when a line is written.</p>
+        </section>
+
+        <section id="start">
+          <h2>Get started</h2>
+          <p>You need Go 1.22 or later. There are no tagged releases, so <code>go get</code> records a pseudo-version of the <code>main</code> branch.</p>
+<pre><code><span class="prompt">$ </span>go get github.com/runetes/go-log-toolkit@latest</code></pre>
+          <p>Add fields where you learn them, and log with <code>WithContext</code> anywhere below:</p>
+<pre><code>import (
+	"context"
+
+	log "github.com/runetes/go-log-toolkit"
+	"github.com/sirupsen/logrus"
+)
+
+func handle(ctx context.Context, id string) {
+	ctx = log.AddLogFieldsToContext(ctx,
+		logrus.Fields{"request": id})
+	load(ctx)
+}
+
+func load(ctx context.Context) {
+	log.DefaultLogger.WithContext(ctx).Info("loading")
+}</code></pre>
+          <p><code>handle(context.Background(), "42")</code> writes this line to standard error:</p>
+<pre><code>{"level":"info","msg":"loading","request":"42","time":"2026-12-10T19:46:28+01:00"}</code></pre>
+          <p>Calls to <code>AddLogFieldsToContext</code> accumulate. A later value replaces an earlier one with the same key, and a field set on the log call itself (<code>WithField</code>) replaces one from the context.</p>
+          <p><code>DefaultLogger</code> and every logger from <code>New()</code> are ordinary <code>*logrus.Logger</code> values with the JSON formatter and the context hook installed. Set the level, output or formatter as you would on any logrus logger.</p>
+        </section>
+
+        <section id="logr">
+          <h2>Use it as logr</h2>
+          <p>Code built on <a href="https://github.com/go-logr/logr">go-logr</a>, controller-runtime included, takes a <code>logr.Logger</code>. <code>NewLogr</code> turns a logrus logger into one. <code>ContextualizeLogr</code> copies the context fields into a <code>logr.Logger</code>, because logr calls do not carry a context.</p>
+<pre><code>import (
+	"context"
+	"errors"
+
+	log "github.com/runetes/go-log-toolkit"
+)
+
+func controller(ctx context.Context) {
+	logger := log.NewLogr(log.DefaultLogger).
+		WithName("controller").
+		WithName("widgets")
+
+	logger = log.ContextualizeLogr(logger, ctx)
+	logger.Info("reconciling", "name", "demo")
+	logger.V(1).Info("hidden at the default level")
+	logger.Error(errors.New("boom"), "reconcile failed")
+}</code></pre>
+          <p>With <code>request</code> set to <code>43</code> in the context, the output is:</p>
+<pre><code>{"level":"info","msg":"reconciling","name":"demo","request":"43","time":"2026-12-10T19:46:28+01:00"}
+{"error":"boom","level":"error","msg":"reconcile failed","name":"controller.widgets","request":"43","time":"2026-12-10T19:46:28+01:00"}</code></pre>
+          <p>The first line shows <code>"name":"demo"</code>, not <code>controller.widgets</code>: <code>WithName</code> uses the <code>name</code> field, so a <code>name</code> key in your own values overwrites the logger name for that line. Pick another key, such as <code>object</code>.</p>
+
+          <h3>Verbosity</h3>
+          <div class="table">
+            <table>
+              <thead><tr><th scope="col">logr call</th><th scope="col">logrus level</th></tr></thead>
+              <tbody>
+                <tr><td><code>Info</code>, <code>V(0)</code></td><td>info</td></tr>
+                <tr><td><code>V(1)</code></td><td>debug</td></tr>
+                <tr><td><code>V(2)</code> and above</td><td>trace</td></tr>
+                <tr><td><code>Error</code></td><td>error</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="aside"><p><strong>Errors are lost below info level.</strong> If the logrus logger is set to <code>warn</code> or <code>error</code>, the adapter drops <code>Error</code> calls too. Keep the level at <code>info</code> or more verbose when you log through logr.</p></div>
+        </section>
+
+        <section id="api">
+          <h2>API overview</h2>
+          <div class="table">
+            <table>
+              <thead><tr><th scope="col">Symbol</th><th scope="col">What it does</th></tr></thead>
+              <tbody>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-log-toolkit#New"><code>New</code></a></td><td>Returns a new JSON logrus logger with the context hook.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-log-toolkit#pkg-variables"><code>DefaultLogger</code></a></td><td>A shared logger made by <code>New</code>.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-log-toolkit#AddLogFieldsToContext"><code>AddLogFieldsToContext</code></a></td><td>Returns a context holding the old fields and the new ones.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-log-toolkit#NewLogr"><code>NewLogr</code></a></td><td>Adapts a logrus logger to <code>logr.Logger</code>.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-log-toolkit#ContextualizeLogr"><code>ContextualizeLogr</code></a></td><td>Adds the context fields to a <code>logr.Logger</code>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="limits">
+          <h2>Limits</h2>
+          <ul>
+            <li>It is built on logrus, not <code>log/slog</code>, and offers no <code>slog</code> handler.</li>
+            <li>Context fields reach logrus calls only through <code>WithContext(ctx)</code>, and only on loggers from <code>New()</code>.</li>
+            <li><code>Error</code> through the adapter is dropped when the level is above info, as described <a href="#logr">above</a>.</li>
+            <li>There are no test helpers. To check output, call <code>New()</code> and point the logger at a buffer with <code>SetOutput</code>.</li>
+            <li>The fields live under the string context key <code>"log"</code>. Another package using the same string key in the same context would replace them.</li>
+          </ul>
+        </section>
+
+        <section id="contribute">
+          <h2>Develop and contribute</h2>
+<pre><code><span class="prompt">$ </span>git clone https://github.com/runetes/go-log-toolkit
+<span class="prompt">$ </span>cd go-log-toolkit
+<span class="prompt">$ </span>go test ./...</code></pre>
+          <p>Open a pull request against <code>main</code>. Read the <a href="https://github.com/runetes/go-log-toolkit/blob/main/CONTRIBUTING.md">contributing guide</a> first.</p>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div>
+        <img src="https://runetes.dev/assets/rune.svg" alt="" width="32" height="32">
+        <p>Runetes comes from <b>ᚱ</b> Raidho, the rune of the journey, and <i>-netes</i>, for the platforms we ran.</p>
+      </div>
+      <ul>
+        <li><a href="https://runetes.dev/">runetes.dev</a></li>
+        <li><a href="https://github.com/runetes/go-log-toolkit/issues">Report an issue</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
