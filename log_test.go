@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	log "github.com/adevinta/go-log-toolkit"
+	log "github.com/runetes/go-log-toolkit"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 )
